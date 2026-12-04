@@ -36,6 +36,55 @@ services:
       retries: 20
       start_period: 60s
 
+  etl:
+    build:
+      context: .
+      dockerfile: data_pipeline/Dockerfile
+    image: ${DOCKERHUB_USER:-local}/urban-mobility-etl:${IMAGE_TAG:-dev}
+    command: ["python", "-m", "data_pipeline.run", "--interval", "300"]
+    environment: &db-env
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-mobility}
+      POSTGRES_USER: ${POSTGRES_USER:-mobility}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD doit être défini dans .env}
+      CASSANDRA_HOSTS: cassandra
+      CASSANDRA_DATACENTER: datacenter1
+      CASSANDRA_REPLICATION_FACTOR: "1"
+      CASSANDRA_CONSISTENCY: QUORUM
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    depends_on: &db-ready
+      postgres:
+        condition: service_healthy
+      cassandra:
+        condition: service_healthy
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: ${DOCKERHUB_USER:-local}/urban-mobility-api:${IMAGE_TAG:-dev}
+    environment: *db-env
+    depends_on: *db-ready
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    image: ${DOCKERHUB_USER:-local}/urban-mobility-dashboard:${IMAGE_TAG:-dev}
+    environment:
+      API_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "8501:8501"
+    restart: unless-stopped
+
 volumes:
   postgres-data:
   cassandra-data:
