@@ -8,10 +8,11 @@ if [[ $EUID -ne 0 ]]; then
     exit 1
 fi
 
-NODE_IP=$(hostname -I | tr ' ' '\n' | grep '^192\.168\.56\.' | head -1)
+PRIVATE_PREFIX="${PRIVATE_PREFIX:-10.97.1.}"   # réseau privé fixe (infra/cloud-init)
+NODE_IP=$(hostname -I | tr ' ' '\n' | awk -v p="$PRIVATE_PREFIX" 'index($0, p) == 1' | head -1)
 IFACE=$(ip -o -4 addr show | awk -v ip="$NODE_IP" '$4 ~ "^"ip"/" {print $2}')
 if [[ -z "$NODE_IP" || -z "$IFACE" ]]; then
-    echo "Aucune adresse 192.168.56.x : vérifier la carte réseau privé hôte de la VM." >&2
+    echo "Aucune adresse ${PRIVATE_PREFIX}x : vérifier la carte réseau privée de la VM." >&2
     exit 1
 fi
 echo "Adresse du nœud : $NODE_IP ($IFACE)"

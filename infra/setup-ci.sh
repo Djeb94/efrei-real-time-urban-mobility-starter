@@ -50,6 +50,7 @@ apt-get update -q
 apt-get install -y -q kubectl
 
 step "Terminé"
-IP=$(hostname -I | tr ' ' '\n' | grep '^192\.168\.56\.' | head -1)
+PRIVATE_PREFIX="${PRIVATE_PREFIX:-10.97.1.}"   # réseau privé fixe (infra/cloud-init)
+IP=$(hostname -I | tr ' ' '\n' | awk -v p="$PRIVATE_PREFIX" 'index($0, p) == 1' | head -1)
 echo "Jenkins   : http://${IP}:8080  (mot de passe initial : sudo cat /var/lib/jenkins/secrets/initialAdminPassword)"
 echo "SonarQube : http://${IP}:9000  (premier login admin/admin, à changer ; démarrage ~2 min)"

@@ -1,0 +1,18 @@
+#cloud-config
+# k8s-vm : 2e carte réseau (switch Multipass « zone2 ») à adresse fixe 10.97.1.11.
+# La 1re carte (zone1, DHCP) sert à Internet ; celle-ci relie le PC et les deux VM de façon stable.
+# Fichier seulement écrit : il est appliqué au redémarrage qui suit le launch (un netplan apply à chaud
+# relance le DHCP de la 1re carte et Multipass perd la VM).
+write_files:
+  - path: /etc/netplan/60-private.yaml
+    permissions: "0600"
+    content: |
+      network:
+        version: 2
+        ethernets:
+          private:
+            match:
+              macaddress: "52:54:00:56:00:11"
+            set-name: priv0
+            dhcp4: false
+            addresses: [10.97.1.11/24]

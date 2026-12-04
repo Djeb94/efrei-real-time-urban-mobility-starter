@@ -178,7 +178,7 @@ Tags : SHA court du commit (traçabilité) et `latest`.
 
 - Déploiement, mise à jour, rollback, monitoring : [docs/deploiement-kubernetes.md](docs/deploiement-kubernetes.md)
 - Réplication RF = 3, scénarios ONE / QUORUM / ALL : [docs/cassandra-coherence.md](docs/cassandra-coherence.md)
-- Infrastructure (deux VM VirtualBox, Jenkins, SonarQube, K3s) : [infra/README.md](infra/README.md)
+- Infrastructure (deux VM Multipass, Jenkins, SonarQube, K3s) : [infra/README.md](infra/README.md)
 
 ## 10. Sécurité
 

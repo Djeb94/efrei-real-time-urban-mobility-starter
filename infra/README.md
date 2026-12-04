@@ -1,12 +1,12 @@
 # Infrastructure : deux VM (intégration et cluster)
 
-L'intégration continue et le cluster Kubernetes tournent dans **deux VM Ubuntu Server 24.04** créées avec
-VirtualBox. Le PC hôte ne sert qu'au développement.
+L'intégration continue et le cluster Kubernetes tournent dans **deux VM Ubuntu 24.04** créées avec
+**Multipass** sur le PC hôte (Windows 11 Pro). Le PC ne sert qu'au développement.
 
 | VM | Rôle | Contenu | RAM / vCPU / disque |
 |---|---|---|---|
-| `ci-vm` | intégration : tester, analyser, construire, publier, déployer | Docker, Jenkins (8080), SonarQube en conteneur (9000), kubectl | 4,5 Go / 2 / 30 Go |
-| `k8s-vm` | exécution : le « serveur distant » | K3s : application (NodePorts 30080, 30501), Cassandra ×3, Prometheus (30090), Grafana (30300) | 7 Go / 3 / 40 Go |
+| `ci-vm` | intégration : tester, analyser, construire, publier, déployer | Docker, Jenkins (8080), SonarQube en conteneur (9000), kubectl | 5 Go / 3 / 30 Go |
+| `k8s-vm` | exécution : le « serveur distant » | K3s : application (NodePorts 30080, 30501), Cassandra ×3, Prometheus (30090), Grafana (30300) | 7 Go / 4 / 40 Go |
 
 Séparer les deux reproduit une organisation réelle : le serveur d'intégration déploie sur un cluster **distant**
 à travers le réseau, avec un kubeconfig fourni comme credential, et la charge des builds (Docker, SonarQube)
@@ -14,38 +14,48 @@ n'impacte pas l'application en production.
 
 ## 1. Réseau
 
+Multipass 1.17 (pilote `hcs`, Host Compute Service de Windows) fournit trois switches virtuels
+« Multipass vNetwork (zone1/2/3) » (`10.97.0.0/24`, `10.97.1.0/24`, `10.97.2.0/24`, le PC en `.1`).
 Chaque VM a deux cartes :
 
-- **NAT** : accès Internet (GitHub, Docker Hub, API Dott, Open-Meteo) ;
-- **réseau privé hôte** `192.168.56.0/24` (DHCP `.101` à `.254`) : le PC et les deux VM se joignent à des
-  adresses stables, quel que soit le réseau Wi-Fi. Dans la suite, `CI_IP` et `K8S_IP` désignent ces adresses.
+- **`eth0` sur zone1** (DHCP) : accès Internet (GitHub, Docker Hub, API Dott, Open-Meteo). Son adresse peut
+  changer d'un démarrage à l'autre ;
+- **`priv0` sur zone2**, adresse **fixe** posée par cloud-init ([cloud-init/](cloud-init/)) : le PC et les deux VM
+  se joignent toujours aux mêmes adresses, ce qui garde valides le certificat K3s et le kubeconfig de Jenkins.
 
-## 2. Créer les VM (PC hôte Windows, VirtualBox 7)
+| Machine | Adresse fixe |
+|---|---|
+| PC | `10.97.1.1` |
+| `ci-vm` (`CI_IP`) | `10.97.1.10` |
+| `k8s-vm` (`K8S_IP`) | `10.97.1.11` |
 
-Multipass 1.17 n'a pas pu démarrer son service sur Windows 10 Famille (pilote `hcs`) ; les VM sont donc créées
-directement avec VirtualBox. Image : `ubuntu-24.04.5-live-server-amd64.iso` (https://releases.ubuntu.com/24.04/).
-Docker Desktop doit être fermé (mémoire).
+Les scripts `setup-*.sh` cherchent l'adresse commençant par `10.97.1.` (variable `PRIVATE_PREFIX`).
+
+## 2. Créer les VM (PC hôte, PowerShell, dossier du dépôt)
+
+Multipass n'avait pas pu démarrer sur le premier PC (Windows 10 Famille) ; sur Windows 11 Pro il fonctionne
+sans activer Hyper-V. Installation : `winget install --id Canonical.Multipass -e`. Fermer Docker Desktop et les
+applications gourmandes : les deux VM réservent 12 Go.
 
 ```powershell
-$vb  = "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe"
-$iso = (Get-ChildItem "$HOME\Downloads" -Filter "ubuntu-24.04*-live-server-amd64.iso" | Select-Object -First 1).FullName
-$vms = @(@("ci-vm", 4608, 2, 30720), @("k8s-vm", 7168, 3, 40960))
-foreach ($v in $vms) {
-    $name, $ram, $cpus, $disk = $v
-    $vdi = "$HOME\VirtualBox VMs\$name\$name.vdi"
-    & $vb createvm --name $name --ostype Ubuntu_64 --register
-    & $vb modifyvm $name --memory $ram --cpus $cpus --nic1 nat --nic2 hostonly --hostonlyadapter2 "VirtualBox Host-Only Ethernet Adapter" --graphicscontroller vmsvga --vram 16 --audio-enabled off
-    & $vb createmedium disk --filename $vdi --size $disk
-    & $vb storagectl $name --name SATA --add sata --controller IntelAhci
-    & $vb storageattach $name --storagectl SATA --port 0 --device 0 --type hdd --medium $vdi
-    & $vb storageattach $name --storagectl SATA --port 1 --device 0 --type dvddrive --medium $iso
-    & $vb startvm $name
+ssh-keygen -t ed25519 -f "$HOME\.ssh\id_ed25519" -C "pc-fixe"
+multipass launch 24.04 --name k8s-vm --cpus 4 --memory 7G --disk 40G --zone zone1 --network "name=Multipass vNetwork (zone2),mode=manual,mac=52:54:00:56:00:11" --cloud-init infra\cloud-init\k8s-vm.yaml
+multipass launch 24.04 --name ci-vm --cpus 3 --memory 5G --disk 30G --zone zone1 --network "name=Multipass vNetwork (zone2),mode=manual,mac=52:54:00:56:00:10" --cloud-init infra\cloud-init\ci-vm.yaml
+foreach ($vm in 'k8s-vm','ci-vm') {
+    multipass transfer "$HOME\.ssh\id_ed25519.pub" "${vm}:/home/ubuntu/pc.pub"
+    multipass exec $vm -- bash -c "cat ~/pc.pub >> ~/.ssh/authorized_keys && rm ~/pc.pub"
 }
+multipass restart k8s-vm ci-vm
+ssh ubuntu@10.97.1.11 "hostname; ip -4 -br addr; ping -c2 10.97.1.10"
+ssh ubuntu@10.97.1.10 "hostname; ip -4 -br addr; ping -c2 10.97.1.11"
 ```
 
-Installation d'Ubuntu Server dans chaque fenêtre : clavier français, *Ubuntu Server*, disque entier **sans LVM**,
-utilisateur `ubuntu`, nom `ci-vm` ou `k8s-vm`, **OpenSSH server** coché, aucun snap. Noter l'adresse
-`192.168.56.x` affichée pour `enp0s8`.
+- La 2ᵉ carte est en `mode=manual` avec une **MAC fixe** : cloud-init écrit `/etc/netplan/60-private.yaml`, qui
+  reconnaît la carte par sa MAC, la nomme `priv0` et lui donne son adresse.
+- Ce fichier est appliqué au **redémarrage** et non à chaud : un `netplan apply` pendant le premier démarrage
+  relance le DHCP de `eth0`, la VM change d'adresse et `multipass launch` échoue en *timeout*.
+- Le nom `priv0` est stable : `setup-k8s.sh` le transmet à K3s (`--flannel-iface`), il ne doit pas changer.
+- Accès : `ssh ubuntu@10.97.1.10` (ci-vm) et `ssh ubuntu@10.97.1.11` (k8s-vm), avec la clé du PC.
 
 ## 3. Installer le cluster (k8s-vm)
 
