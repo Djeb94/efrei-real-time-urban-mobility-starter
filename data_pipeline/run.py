@@ -124,7 +124,7 @@ def load_history(settings: Settings, records: list[dict[str, Any]], stats: dict[
             session, settings.cassandra_keyspace, settings.cassandra_datacenter, settings.cassandra_replication
         )
         consistency = load_cassandra.consistency_from_name(settings.cassandra_consistency)
-        load_cassandra.load_snapshot(session, records, stats, snapshot_ts, consistency)
+        load_cassandra.load_snapshot(session, records, stats, snapshot_ts, settings.cassandra_keyspace, consistency)
     finally:
         cluster.shutdown()
 

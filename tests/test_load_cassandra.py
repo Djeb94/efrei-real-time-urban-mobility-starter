@@ -61,9 +61,9 @@ def test_ensure_schema_creates_keyspace_and_tables():
         "CREATE KEYSPACE IF NOT EXISTS mobility WITH replication = "
         "{'class': 'NetworkTopologyStrategy', 'datacenter1': 3}"
     )
-    assert any("fleet_stats_by_day" in s for s in statements)
-    assert any("vehicle_snapshots_by_day" in s for s in statements)
-    session.set_keyspace.assert_called_once_with("mobility")
+    assert any("CREATE TABLE IF NOT EXISTS mobility.fleet_stats_by_day" in s for s in statements)
+    assert any("CREATE TABLE IF NOT EXISTS mobility.vehicle_snapshots_by_day" in s for s in statements)
+    session.set_keyspace.assert_not_called()
 
 
 def test_ensure_schema_rejects_unsafe_keyspace():
@@ -84,9 +84,12 @@ def test_load_snapshot(monkeypatch):
               "battery_level": "correct", "range_km": 30.0, "is_available": True}
     stats = {field: index for index, field in enumerate(lc.STATS_FIELDS)}
 
-    written = lc.load_snapshot(session, [record], stats, SNAPSHOT, ConsistencyLevel.ONE)
+    written = lc.load_snapshot(session, [record], stats, SNAPSHOT, "mobility", ConsistencyLevel.ONE)
 
     assert written == 1
+    prepared = [call.args[0] for call in session.prepare.call_args_list]
+    assert prepared[0].startswith("INSERT INTO mobility.vehicle_snapshots_by_day")
+    assert prepared[1].startswith("INSERT INTO mobility.fleet_stats_by_day")
     assert vehicle_stmt.consistency_level == ConsistencyLevel.ONE
     assert stats_stmt.consistency_level == ConsistencyLevel.ONE
     rows = concurrent.call_args.args[2]

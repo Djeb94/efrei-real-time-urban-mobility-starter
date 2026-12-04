@@ -21,11 +21,11 @@ STATS_FIELDS = [
 VEHICLE_FIELDS = ["lat", "lon", "battery_pct", "battery_level", "range_km", "is_available"]
 
 INSERT_STATS = (
-    f"INSERT INTO fleet_stats_by_day (day, snapshot_ts, {', '.join(STATS_FIELDS)}) "
+    f"INSERT INTO {{keyspace}}.fleet_stats_by_day (day, snapshot_ts, {', '.join(STATS_FIELDS)}) "
     f"VALUES (?, ?, {', '.join('?' for _ in STATS_FIELDS)})"
 )
 INSERT_VEHICLE = (
-    f"INSERT INTO vehicle_snapshots_by_day (bike_id, day, snapshot_ts, {', '.join(VEHICLE_FIELDS)}) "
+    f"INSERT INTO {{keyspace}}.vehicle_snapshots_by_day (bike_id, day, snapshot_ts, {', '.join(VEHICLE_FIELDS)}) "
     f"VALUES (?, ?, ?, {', '.join('?' for _ in VEHICLE_FIELDS)})"
 )
 
@@ -62,15 +62,14 @@ def split_statements(script: str) -> list[str]:
 
 
 def ensure_schema(session: Session, keyspace: str, datacenter: str, replication_factor: int) -> None:
-    """Crée le keyspace (NetworkTopologyStrategy) et les tables, puis sélectionne le keyspace."""
+    """Crée le keyspace (NetworkTopologyStrategy) et les tables avec des noms qualifiés."""
     keyspace, datacenter = check_identifier(keyspace), check_identifier(datacenter)
     session.execute(
         f"CREATE KEYSPACE IF NOT EXISTS {keyspace} WITH replication = "
         f"{{'class': 'NetworkTopologyStrategy', '{datacenter}': {int(replication_factor)}}}"
     )
-    session.set_keyspace(keyspace)
     for statement in split_statements(SCHEMA_PATH.read_text(encoding="utf-8")):
-        session.execute(statement)
+        session.execute(statement.replace("CREATE TABLE IF NOT EXISTS ", f"CREATE TABLE IF NOT EXISTS {keyspace}.", 1))
 
 
 def load_snapshot(
@@ -78,16 +77,18 @@ def load_snapshot(
     records: list[dict[str, Any]],
     stats: dict[str, Any],
     snapshot_ts: datetime,
+    keyspace: str,
     consistency: int = ConsistencyLevel.QUORUM,
 ) -> int:
     """Écrit l'historique des véhicules puis les agrégats du snapshot ; retourne le nombre de lignes."""
+    keyspace = check_identifier(keyspace)
     day = snapshot_ts.date()
-    vehicle_stmt = session.prepare(INSERT_VEHICLE)
+    vehicle_stmt = session.prepare(INSERT_VEHICLE.format(keyspace=keyspace))
     vehicle_stmt.consistency_level = consistency
     rows = [(r["bike_id"], day, snapshot_ts, *(r[f] for f in VEHICLE_FIELDS)) for r in records]
     execute_concurrent_with_args(session, vehicle_stmt, rows, concurrency=50, raise_on_first_error=True)
 
-    stats_stmt = session.prepare(INSERT_STATS)
+    stats_stmt = session.prepare(INSERT_STATS.format(keyspace=keyspace))
     stats_stmt.consistency_level = consistency
     session.execute(stats_stmt, (day, snapshot_ts, *(stats[f] for f in STATS_FIELDS)))
     return len(rows)
