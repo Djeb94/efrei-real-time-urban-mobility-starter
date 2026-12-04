@@ -78,7 +78,19 @@ ssh ubuntu@CI_IP
 git clone https://github.com/Djeb94/efrei-real-time-urban-mobility-starter.git
 cd efrei-real-time-urban-mobility-starter && git checkout dev
 sudo bash infra/setup-ci.sh
-scp ubuntu@K8S_IP:kubeconfig-remote.yaml ~/kubeconfig-remote.yaml
+```
+
+Copie du kubeconfig distant, depuis le PC (seul à avoir une clé SSH vers les deux VM ; `-3` fait transiter le
+fichier par le PC sans l'y écrire) :
+
+```powershell
+scp -3 ubuntu@10.97.1.11:kubeconfig-remote.yaml ubuntu@10.97.1.10:kubeconfig-remote.yaml
+```
+
+Puis dans `ci-vm` :
+
+```bash
+chmod 600 ~/kubeconfig-remote.yaml
 KUBECONFIG=~/kubeconfig-remote.yaml kubectl get nodes
 ```
 

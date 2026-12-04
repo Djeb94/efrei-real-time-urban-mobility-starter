@@ -34,7 +34,7 @@ if ! docker ps -a --format '{{.Names}}' | grep -qx sonarqube; then
 fi
 
 step "Jenkins (dépôt officiel) sur le port 8080"
-curl -fsSL https://pkg.jenkins.io/debian-stable/jenkins.io-2023.key -o /usr/share/keyrings/jenkins-keyring.asc
+curl -fsSL https://pkg.jenkins.io/debian-stable/jenkins.io-2026.key -o /usr/share/keyrings/jenkins-keyring.asc
 echo "deb [signed-by=/usr/share/keyrings/jenkins-keyring.asc] https://pkg.jenkins.io/debian-stable binary/" \
     > /etc/apt/sources.list.d/jenkins.list
 apt-get update -q
