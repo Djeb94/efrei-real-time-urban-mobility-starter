@@ -1,61 +1,35 @@
-# Dashboard – Real-Time Urban Mobility Intelligence
+# Dashboard métier : Streamlit
 
-Le développement du tableau de bord interactif est obligatoire.
+Tableau de bord de l'exploitant de la flotte. Il consomme **uniquement** l'API FastAPI (`API_URL`), sans aucune
+donnée en dur ni accès direct aux bases.
 
-Vous choisissez librement une des deux technologies suivantes.
+| Fichier | Rôle |
+|---|---|
+| `app.py` | mise en page : filtres, KPI, onglets |
+| `charts.py` | graphiques Plotly et carte Folium (fonctions pures, testées) |
+| `api_client.py` | appels HTTP à l'API et conversion en DataFrame |
+| `Dockerfile` | image `djeb94/urban-mobility-dashboard` |
 
-## Option A – Python
+## Contenu
 
-Technologies recommandées :
+- **8 KPI** sur la flotte entière : véhicules, disponibles, batterie moyenne, critiques, désactivés, réservés,
+  autonomie moyenne, âge médian des données.
+- **Filtres** (barre latérale) : batterie < 20 %, plages de batterie et d'autonomie, disponibilité, type de
+  véhicule, période de l'historique.
+- **Onglet Carte** : les véhicules filtrés, colorés par niveau de batterie ; un clic ouvre la fiche du véhicule
+  et son historique.
+- **Onglet Graphiques** : répartition par niveau de batterie, histogramme de l'autonomie, répartition par statut, et
+  4 courbes sur la période (batterie moyenne, critiques, disponibles, température).
+- **Onglet Batterie < 20 %** : les véhicules à recharger en priorité.
+- **Actualisation** : vérification chaque minute, rechargement si une nouvelle collecte existe, bouton manuel.
 
-- Streamlit : interface interactive ;
-- Pandas : manipulation des données ;
-- Plotly : graphiques interactifs ;
-- Folium ou PyDeck : cartographie interactive.
+Couleurs : critique `#dc3c3d`, faible `#f18a59`, correct `#0aac23`, inconnu `#9c9c9c`, toujours accompagnées d'un
+libellé. Fond de carte © OpenStreetMap.
 
-### Installation
+## Lancer en local
 
-```bash
-pip install -r frontend/requirements-python.txt
+```powershell
+$env:API_URL = "http://127.0.0.1:8000"; streamlit run frontend/app.py
 ```
 
-### Démarrage
-
-```bash
-streamlit run frontend/app.py
-```
-
-Le fichier `app.py` est à créer par vos soins.
-
-## Option B – JavaScript
-
-Technologies recommandées :
-
-- React : interface utilisateur ;
-- JavaScript : langage de développement (TypeScript facultatif) ;
-- Recharts : graphiques interactifs ;
-- React Leaflet : cartographie interactive ;
-- Tailwind CSS : mise en forme (facultatif).
-
-Vous organisez librement son application React.
-
-## Exigences fonctionnelles communes
-
-Quelle que soit la technologie choisie, le dashboard doit proposer :
-
-- Les 8 indicateurs KPI définis dans le cahier des charges ;
-- Les 7 graphiques demandés ;
-- Une carte interactive de Paris affichant les véhicules ;
-- Des couleurs permettant de distinguer les niveaux de batterie ;
-- Des filtres interactifs ;
-- Une actualisation périodique des données ;
-- L'affichage de la date et de l'heure de la dernière ingestion.
-
-## Règles importantes
-
-- Une seule technologie de dashboard doit être développée.
-- Les données métier ne doivent pas être codées en dur.
-- Le dashboard doit consommer le backend FastAPI.
-- Les données doivent provenir du pipeline et des stockages prévus dans le projet.
-- Les deux options sont évaluées selon les mêmes critères fonctionnels et qualitatifs.
-- Le choix entre Python et JavaScript n'entraîne aucune pénalité dans la notation.
+Dans K3s : http://10.97.1.11:30501.

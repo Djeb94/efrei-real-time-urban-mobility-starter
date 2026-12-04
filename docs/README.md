@@ -1,27 +1,11 @@
-# Documentation du projet
+# Documentation
 
-Le fichier `architecture.png` présente une vue conceptuelle de l'architecture cible.
+| Document | Contenu |
+|---|---|
+| [../README.md](../README.md) | vue d'ensemble : architecture, règles métier, stockage, pipeline, sécurité |
+| [../infra/README.md](../infra/README.md) | les deux VM (Multipass), réseau, installation de K3s, Jenkins et SonarQube |
+| [deploiement-kubernetes.md](deploiement-kubernetes.md) | premier déploiement, mise à jour, rollback, monitoring |
+| [cassandra-coherence.md](cassandra-coherence.md) | réplication RF = 3 et 5 scénarios ONE / QUORUM / ALL avec les résultats observés |
+| `architecture.png` | schéma conceptuel fourni avec le starter ; l'architecture réellement déployée est le schéma Mermaid du README principal |
 
-L'architecture commune comprend :
-
-- Les sources de données Dott GBFS et Open-Meteo ;
-- Le pipeline Data Engineering avec Python et Pandas ;
-- Le stockage PostgreSQL et Cassandra ;
-- Le backend FastAPI ;
-- Les tests et la qualité logicielle ;
-- La chaîne CI/CD ;
-- Docker et Kubernetes ;
-- Prometheus et Grafana.
-
-## Choix du dashboard
-
-Deux technologies sont autorisées :
-
-1. Python : Streamlit, Pandas, Plotly et Folium ou PyDeck.
-2. JavaScript : React, JavaScript, Recharts et React Leaflet.
-
-Vous choisissez une seule option.
-
-Les deux interfaces consomment le même backend FastAPI et doivent respecter les mêmes exigences fonctionnelles.
-
-L'architecture est indicative. Vous devez documenter vos choix techniques et les flux de données réellement implémentés.
+Dashboard retenu : **Python (Streamlit, Plotly, Folium)**.
