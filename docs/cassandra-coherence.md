@@ -58,9 +58,9 @@ done
 
 | CL | Réponses requises | Attendu | Observé |
 |---|---|---|---|
-| ONE | 1 | écriture et lecture OK | |
-| QUORUM | 2 | OK | |
-| ALL | 3 | OK | |
+| ONE | 1 | écriture et lecture OK | OK : `s1-ONE` relue |
+| QUORUM | 2 | OK | OK : `s1-QUORUM` relue |
+| ALL | 3 | OK | OK : `s1-ALL` relue |
 
 Interprétation : les 3 réplicas répondent, tous les niveaux sont satisfaits.
 
@@ -79,9 +79,9 @@ l'anneau avec l'état **DN** (Down / Normal) : le cluster le considère comme te
 
 | CL | Attendu | Observé |
 |---|---|---|
-| ONE | OK (1 réplica sur 2 vivants suffit) | |
-| QUORUM | OK (2 réplicas vivants = quorum de 2) | |
-| ALL | **Échec** `Unavailable: Cannot achieve consistency level ALL` (3 requis, 2 vivants) | |
+| ONE | OK (1 réplica sur 2 vivants suffit) | OK |
+| QUORUM | OK (2 réplicas vivants = quorum de 2) | OK |
+| ALL | **Échec** `Unavailable: Cannot achieve consistency level ALL` (3 requis, 2 vivants) | **Échec** `Cannot achieve consistency level ALL`, `required_replicas: 3, alive_replicas: 2` |
 
 Interprétation : QUORUM tolère la perte d'un nœud, ALL non. C'est pourquoi l'application utilise QUORUM.
 Les écritures de ce scénario ont été stockées comme *hints* par le coordinateur pour `cassandra-2`.
@@ -99,9 +99,9 @@ cq "CONSISTENCY ALL; SELECT * FROM consistency_lab.events;"
 
 | Vérification | Attendu | Observé |
 |---|---|---|
-| `nodetool status` | 3 × UN : `cassandra-2` a réintégré l'anneau avec **son PVC** (mêmes données, même identité) | |
-| Lecture depuis `cassandra-2` | la ligne `s2-QUORUM` est présente (hints rejoués à son retour) | |
-| `nodetool repair` puis lecture ALL | toutes les lignes, 3 réplicas convergents | |
+| `nodetool status` | 3 × UN : `cassandra-2` a réintégré l'anneau avec **son PVC** (mêmes données, même identité) | 3 × UN ; `cassandra-2` change d'IP (`10.42.0.17` → `10.42.0.40`) mais garde son **Host ID** `815d2b70…` et son PVC `data-cassandra-2` |
+| Lecture depuis `cassandra-2` | la ligne `s2-QUORUM` est présente (hints rejoués à son retour) | présente ; log du coordinateur : `Finished hinted handoff of file 815d2b70-….hints to endpoint /10.42.0.40` ; `nodetool listpendinghints` : aucun hint en attente |
+| `nodetool repair` puis lecture ALL | toutes les lignes, 3 réplicas convergents | `Repair completed successfully` ; lecture ALL : 5 lignes (`s1-*`, `s2-ONE`, `s2-QUORUM`). `s2-ALL` n'existe pas : une écriture refusée en `Unavailable` n'est pas écrite |
 
 Interprétation : le *hinted handoff* rejoue les écritures manquées (fenêtre de 3 h par défaut) ; `nodetool repair`
 garantit la convergence complète (anti-entropie).
@@ -120,12 +120,15 @@ kubectl -n urban-mobility scale statefulset cassandra --replicas=3
 
 | CL | Attendu | Observé |
 |---|---|---|
-| ONE | OK (le seul réplica vivant suffit) | |
-| QUORUM | **Échec** `Unavailable` (2 requis, 1 vivant) | |
-| ALL | **Échec** `Unavailable` (3 requis, 1 vivant) | |
+| ONE | OK (le seul réplica vivant suffit) | OK |
+| QUORUM | **Échec** `Unavailable` (2 requis, 1 vivant) | **Échec** `required_replicas: 2, alive_replicas: 1` |
+| ALL | **Échec** `Unavailable` (3 requis, 1 vivant) | **Échec** `required_replicas: 3, alive_replicas: 1` |
 
-Effet sur l'application : l'ETL écrit en QUORUM, sa collecte passe en statut **`partial`** (PostgreSQL chargé,
-Cassandra refusé) ; `/api/health` renvoie `degraded` ; Grafana affiche *Nœuds Cassandra prêts = 1* en rouge.
+Effet sur l'application (observé, collecte `etl-s4` lancée pendant la panne) : l'ETL écrit en QUORUM, la collecte
+passe en **`partial`** (`Échec de l'étape Cassandra … Cannot achieve consistency level QUORUM`, PostgreSQL chargé) ;
+Grafana affiche *Nœuds Cassandra prêts* = 1. `/api/health` reste `ok` : il interroge `system.local`, table locale
+du nœud, et indique donc que Cassandra est **joignable**, pas que le **quorum** est disponible. La perte de quorum se
+lit dans le journal des collectes (`partial`) et dans Grafana. Au retour des 3 nœuds : 3 × UN, collectes `success`.
 
 ### Scénario 5 : cohérence des lectures selon les niveaux
 
@@ -150,16 +153,31 @@ Les *hints* sont désactivés pour que `cassandra-2` revienne **sans** la valeur
 
 | Lecture | Attendu | Observé |
 |---|---|---|
-| ONE depuis `cassandra-2` | `v1` possible (périmée) si la trace montre que `cassandra-2` a répondu seul | |
-| QUORUM | `v2` : 2 réplicas comparés, le plus récent (horodatage) gagne, et la **read repair** corrige `cassandra-2` | |
-| ONE à nouveau | `v2` : la read repair a fait converger le réplica | |
+| ONE depuis `cassandra-2` | `v1` possible (périmée) si la trace montre que `cassandra-2` a répondu seul | 3 lectures : `v2`, **`v1`**, `v2`. La lecture `v1` a été servie par `cassandra-2` (`10.42.0.45`) seul ; les autres par un autre réplica (le *dynamic snitch* choisit le réplica) |
+| QUORUM | `v2` : 2 réplicas comparés, le plus récent (horodatage) gagne, et la **read repair** corrige `cassandra-2` | `v2` ; trace : `Digest mismatch` puis `Sending read-repair-mutation to /10.42.0.45` |
+| ONE à nouveau | `v2` : la read repair a fait converger le réplica | `v2` à chaque lecture, y compris servie par `cassandra-2` |
 
 Interprétation : écrire en ONE et lire en ONE ne garantit pas de lire sa dernière écriture (1 + 1 ≤ 3).
 QUORUM/QUORUM (2 + 2 > 3) le garantit, au prix d'une disponibilité moindre (scénario 4).
 Les niveaux de cohérence ne remplacent pas une stratégie applicative : Cassandra résout les conflits par
 *last write wins* (horodatage), il n'y a ni verrou ni transaction entre lignes.
 
-## 4. Nettoyage
+## 4. Observation réelle au premier déploiement
+
+Lors du premier `kubectl apply`, le CronJob a lancé une collecte (job `etl-29940010`, 04/12/2026 16:10 UTC) alors que
+seul `cassandra-0` était démarré (`OrderedReady`) :
+
+```text
+WARNING  Server warning: Your replication factor 3 for keyspace mobility is higher than the number of nodes 1 for datacenter datacenter1
+ERROR    Échec de l'étape Cassandra : … Unavailable … Cannot achieve consistency level QUORUM … 'required_replicas': 2, 'alive_replicas': 1
+INFO     Collecte 2026-12-04T16:10:24.997486+00:00 terminée : partial
+```
+
+C'est le scénario 4 en conditions réelles : le keyspace RF = 3 est créé, QUORUM refuse d'écrire faute de réplicas,
+PostgreSQL est tout de même chargé et l'écart est tracé dans `ingestion_runs`. Trois minutes plus tard, avec
+3 nœuds UN, la collecte suivante (`etl-init`) est en `success`.
+
+## 5. Nettoyage
 
 ```bash
 kubectl -n urban-mobility scale statefulset cassandra --replicas=3
