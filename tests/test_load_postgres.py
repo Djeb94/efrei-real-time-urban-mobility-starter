@@ -29,13 +29,6 @@ def test_upsert_vehicle_covers_all_fields():
     assert "bike_id = EXCLUDED" not in lp.UPSERT_VEHICLE
 
 
-def test_connect_uses_autocommit(monkeypatch):
-    calls = {}
-    monkeypatch.setattr(lp.psycopg, "connect", lambda **kwargs: calls.update(kwargs) or "conn")
-    assert lp.connect({"host": "db", "dbname": "mobility"}) == "conn"
-    assert calls == {"host": "db", "dbname": "mobility", "autocommit": True, "connect_timeout": 10}
-
-
 def test_ensure_schema_runs_init_sql():
     conn = MagicMock()
     lp.ensure_schema(conn)

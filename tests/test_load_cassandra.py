@@ -9,46 +9,6 @@ from data_pipeline import load_cassandra as lc
 SNAPSHOT = datetime(2026, 12, 4, 9, 0, tzinfo=timezone.utc)
 
 
-@pytest.mark.parametrize("value", ["mobility", "datacenter1", "dc-paris_1"])
-def test_check_identifier_valid(value):
-    assert lc.check_identifier(value) == value
-
-
-@pytest.mark.parametrize("value", ["", "1abc", "ks; DROP", "a'b", "x" * 49])
-def test_check_identifier_invalid(value):
-    with pytest.raises(ValueError):
-        lc.check_identifier(value)
-
-
-@pytest.mark.parametrize(
-    "name, expected",
-    [("ONE", ConsistencyLevel.ONE), ("quorum", ConsistencyLevel.QUORUM), ("ALL", ConsistencyLevel.ALL)],
-)
-def test_consistency_from_name(name, expected):
-    assert lc.consistency_from_name(name) == expected
-
-
-def test_consistency_from_name_invalid():
-    with pytest.raises(ValueError):
-        lc.consistency_from_name("MAJORITY")
-
-
-def test_connect(monkeypatch):
-    fake_cluster = MagicMock()
-    created = {}
-
-    def fake_cluster_factory(**kwargs):
-        created.update(kwargs)
-        return fake_cluster
-
-    monkeypatch.setattr(lc, "Cluster", fake_cluster_factory)
-    cluster, session = lc.connect(["cassandra-0"], 9042, "datacenter1")
-    assert cluster is fake_cluster
-    assert session is fake_cluster.connect.return_value
-    assert created["contact_points"] == ["cassandra-0"]
-    assert created["port"] == 9042
-
-
 def test_split_statements():
     assert lc.split_statements("A;\n\n B ;  ") == ["A", "B"]
 
@@ -66,10 +26,11 @@ def test_ensure_schema_creates_keyspace_and_tables():
     session.set_keyspace.assert_not_called()
 
 
-def test_ensure_schema_rejects_unsafe_keyspace():
+@pytest.mark.parametrize("keyspace, datacenter", [("x; DROP KEYSPACE y", "datacenter1"), ("mobility", "dc'1")])
+def test_ensure_schema_rejects_unsafe_names(keyspace, datacenter):
     session = MagicMock()
     with pytest.raises(ValueError):
-        lc.ensure_schema(session, "x; DROP KEYSPACE y", "datacenter1", 3)
+        lc.ensure_schema(session, keyspace, datacenter, 3)
     session.execute.assert_not_called()
 
 

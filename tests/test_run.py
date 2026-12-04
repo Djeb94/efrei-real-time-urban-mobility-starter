@@ -37,27 +37,10 @@ def fail(*_args):
     raise RuntimeError("base injoignable")
 
 
-def test_settings_defaults(settings):
-    assert settings.postgres["host"] == "localhost"
-    assert settings.postgres["password"] == "test-only"
-    assert settings.cassandra_hosts == ["localhost"]
-    assert settings.cassandra_replication == 1
-    assert settings.cassandra_consistency == "QUORUM"
-    assert "test-only" not in repr(settings)
-
-
-def test_settings_from_env_overrides():
-    settings = run.Settings.from_env({
-        "POSTGRES_HOST": "postgres", "POSTGRES_PORT": "5433",
-        "CASSANDRA_HOSTS": "cassandra-0, cassandra-1,", "CASSANDRA_REPLICATION_FACTOR": "3",
-        "CASSANDRA_CONSISTENCY": "ONE", "WEATHER_LATITUDE": "48.9",
-    })
-    assert settings.postgres["host"] == "postgres"
-    assert settings.postgres["port"] == 5433
-    assert settings.cassandra_hosts == ["cassandra-0", "cassandra-1"]
-    assert settings.cassandra_replication == 3
-    assert settings.cassandra_consistency == "ONE"
-    assert settings.weather_latitude == 48.9
+def test_settings_from_env(settings):
+    assert settings.db.postgres["password"] == "test-only"
+    assert settings.weather_latitude == 48.8566
+    assert run.Settings.from_env({"WEATHER_LONGITUDE": "2.4"}).weather_longitude == 2.4
 
 
 @pytest.mark.parametrize(
@@ -130,11 +113,18 @@ def test_run_once_failed_when_no_valid_vehicle(settings, pipeline, monkeypatch):
     assert pipeline["current"] == []
 
 
-def test_load_current(settings, monkeypatch):
-    conn = MagicMock()
-    lp = MagicMock()
-    lp.connect.return_value.__enter__.return_value = conn
+def mock_postgres(monkeypatch):
+    """Remplace la connexion et le chargeur PostgreSQL par des doublures."""
+    conn, lp = MagicMock(), MagicMock()
+    connect = MagicMock()
+    connect.return_value.__enter__.return_value = conn
+    monkeypatch.setattr(run, "connect_postgres", connect)
     monkeypatch.setattr(run, "load_postgres", lp)
+    return conn, lp
+
+
+def test_load_current(settings, monkeypatch):
+    conn, lp = mock_postgres(monkeypatch)
 
     run.load_current(settings, [{"bike_id": "a"}], {"observed_at": SNAPSHOT}, SNAPSHOT)
     lp.ensure_schema.assert_called_once_with(conn)
@@ -147,10 +137,7 @@ def test_load_current(settings, monkeypatch):
 
 
 def test_save_report(settings, monkeypatch):
-    conn = MagicMock()
-    lp = MagicMock()
-    lp.connect.return_value.__enter__.return_value = conn
-    monkeypatch.setattr(run, "load_postgres", lp)
+    conn, lp = mock_postgres(monkeypatch)
     run.save_report(settings, {"status": "success"})
     lp.record_run.assert_called_once_with(conn, {"status": "success"})
 
@@ -158,14 +145,14 @@ def test_save_report(settings, monkeypatch):
 def test_load_history_always_closes_cluster(settings, monkeypatch):
     cluster, session = MagicMock(), MagicMock()
     lc = MagicMock()
-    lc.connect.return_value = (cluster, session)
     lc.load_snapshot.side_effect = RuntimeError("Unavailable")
+    monkeypatch.setattr(run, "connect_cassandra", lambda db: (cluster, session))
     monkeypatch.setattr(run, "load_cassandra", lc)
 
     with pytest.raises(RuntimeError):
         run.load_history(settings, [], {}, SNAPSHOT)
     lc.ensure_schema.assert_called_once_with(session, "mobility", "datacenter1", 1)
-    lc.consistency_from_name.assert_called_once_with("QUORUM")
+    assert lc.load_snapshot.call_args.args[4:] == ("mobility", 4)
     cluster.shutdown.assert_called_once()
 
 

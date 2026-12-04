@@ -40,11 +40,6 @@ INSERT_RUN = (
 )
 
 
-def connect(settings: dict[str, Any]) -> psycopg.Connection:
-    """Ouvre une connexion PostgreSQL en autocommit (les transactions sont explicites)."""
-    return psycopg.connect(**settings, autocommit=True, connect_timeout=10)
-
-
 def ensure_schema(conn: psycopg.Connection) -> None:
     """Crée les tables et index s'ils n'existent pas encore."""
     conn.execute(SCHEMA_PATH.read_text(encoding="utf-8"))

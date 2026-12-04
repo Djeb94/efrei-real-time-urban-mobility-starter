@@ -5,12 +5,13 @@ import argparse
 import logging
 import os
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable, Mapping
 
 from dotenv import load_dotenv
 
+from common.db import DatabaseSettings, connect_cassandra, connect_postgres, consistency_from_name
 from data_pipeline import extract, load_cassandra, load_postgres, transform
 from starter.api.dott_api import GBFSError
 from starter.api.weather_api import WeatherAPIError
@@ -20,35 +21,17 @@ logger = logging.getLogger("data_pipeline")
 
 @dataclass(frozen=True)
 class Settings:
-    """Paramètres du pipeline, lus depuis les variables d'environnement."""
+    """Paramètres du pipeline : accès aux bases et position de la météo."""
 
-    postgres: dict[str, Any] = field(repr=False)
-    cassandra_hosts: list[str]
-    cassandra_port: int
-    cassandra_keyspace: str
-    cassandra_datacenter: str
-    cassandra_replication: int
-    cassandra_consistency: str
+    db: DatabaseSettings
     weather_latitude: float
     weather_longitude: float
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> "Settings":
-        """Construit la configuration à partir de l'environnement, avec des valeurs locales par défaut."""
+        """Construit la configuration à partir de l'environnement."""
         return cls(
-            postgres={
-                "host": env.get("POSTGRES_HOST", "localhost"),
-                "port": int(env.get("POSTGRES_PORT", "5432")),
-                "dbname": env.get("POSTGRES_DB", "mobility"),
-                "user": env.get("POSTGRES_USER", "mobility"),
-                "password": env.get("POSTGRES_PASSWORD", ""),
-            },
-            cassandra_hosts=[h.strip() for h in env.get("CASSANDRA_HOSTS", "localhost").split(",") if h.strip()],
-            cassandra_port=int(env.get("CASSANDRA_PORT", "9042")),
-            cassandra_keyspace=env.get("CASSANDRA_KEYSPACE", "mobility"),
-            cassandra_datacenter=env.get("CASSANDRA_DATACENTER", "datacenter1"),
-            cassandra_replication=int(env.get("CASSANDRA_REPLICATION_FACTOR", "1")),
-            cassandra_consistency=env.get("CASSANDRA_CONSISTENCY", "QUORUM"),
+            db=DatabaseSettings.from_env(env),
             weather_latitude=float(env.get("WEATHER_LATITUDE", "48.8566")),
             weather_longitude=float(env.get("WEATHER_LONGITUDE", "2.3522")),
         )
@@ -106,7 +89,7 @@ def collect_weather(settings: Settings, snapshot_ts: datetime) -> dict[str, Any]
 def load_current(settings: Settings, records: list[dict[str, Any]], weather: dict[str, Any] | None,
                  snapshot_ts: datetime) -> None:
     """Met à jour l'état courant et la météo dans PostgreSQL."""
-    with load_postgres.connect(settings.postgres) as conn:
+    with connect_postgres(settings.db) as conn:
         load_postgres.ensure_schema(conn)
         load_postgres.replace_vehicles(conn, records, snapshot_ts)
         if weather:
@@ -116,22 +99,19 @@ def load_current(settings: Settings, records: list[dict[str, Any]], weather: dic
 def load_history(settings: Settings, records: list[dict[str, Any]], stats: dict[str, Any],
                  snapshot_ts: datetime) -> None:
     """Historise le snapshot dans Cassandra avec le niveau de cohérence configuré."""
-    cluster, session = load_cassandra.connect(
-        settings.cassandra_hosts, settings.cassandra_port, settings.cassandra_datacenter
-    )
+    db = settings.db
+    cluster, session = connect_cassandra(db)
     try:
-        load_cassandra.ensure_schema(
-            session, settings.cassandra_keyspace, settings.cassandra_datacenter, settings.cassandra_replication
-        )
-        consistency = load_cassandra.consistency_from_name(settings.cassandra_consistency)
-        load_cassandra.load_snapshot(session, records, stats, snapshot_ts, settings.cassandra_keyspace, consistency)
+        load_cassandra.ensure_schema(session, db.cassandra_keyspace, db.cassandra_datacenter, db.cassandra_replication)
+        consistency = consistency_from_name(db.cassandra_consistency)
+        load_cassandra.load_snapshot(session, records, stats, snapshot_ts, db.cassandra_keyspace, consistency)
     finally:
         cluster.shutdown()
 
 
 def save_report(settings: Settings, report: dict[str, Any]) -> None:
     """Enregistre le compte rendu de la collecte dans le journal PostgreSQL."""
-    with load_postgres.connect(settings.postgres) as conn:
+    with connect_postgres(settings.db) as conn:
         load_postgres.ensure_schema(conn)
         load_postgres.record_run(conn, report)
 
