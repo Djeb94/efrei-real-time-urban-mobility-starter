@@ -24,7 +24,7 @@
 - **Règle de cohérence forte** : si `réplicas lus + réplicas écrits > RF`, une lecture voit forcément la dernière
   écriture. QUORUM + QUORUM (2 + 2 > 3) est fort ; ONE + ONE (1 + 1 ≤ 3) ne l'est pas.
 
-## 2. Préparation (🖥️ Terminal VM)
+## 2. Préparation (🖥️ Terminal `k8s-vm`)
 
 ```bash
 alias cq='kubectl -n urban-mobility exec -i cassandra-0 -- cqlsh -e'

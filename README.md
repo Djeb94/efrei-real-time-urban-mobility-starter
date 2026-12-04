@@ -17,7 +17,7 @@ flowchart LR
         D[Dott GBFS<br/>free_bike_status]
         M[Open-Meteo]
     end
-    subgraph K3s["VM Ubuntu 24.04 · K3s · namespace urban-mobility"]
+    subgraph K3s["k8s-vm · K3s · namespace urban-mobility"]
         E[CronJob ETL<br/>*/5 min]
         P[(PostgreSQL<br/>état courant)]
         C[(Cassandra ×3<br/>RF = 3 · historique)]
@@ -35,7 +35,7 @@ flowchart LR
     C --> A
     A -->|JSON| S
     A -.->|/metrics| PR
-    subgraph CI["CI/CD dans la VM"]
+    subgraph CI["ci-vm · Docker"]
         GH[GitHub dev] -->|Poll SCM| J[Jenkins] --> SQ[SonarQube] 
         J --> DH[Docker Hub]
         J -->|kubectl set image| A
@@ -50,7 +50,7 @@ flowchart LR
 | API | FastAPI, Pydantic, psycopg 3, cassandra-driver | `backend/` : KPI, filtres, historique, santé, métriques Prometheus |
 | Dashboard métier | Streamlit, Plotly, Folium | `frontend/` : 8 KPI, 7 graphiques, carte, filtres, actualisation |
 | CI/CD | GitHub, Jenkins, SonarQube, Docker Hub | `Jenkinsfile`, `sonar-project.properties` |
-| Orchestration | K3s (Kubernetes) dans une VM Multipass | `k8s/` |
+| Orchestration | K3s (Kubernetes) dans la VM `k8s-vm` ; Jenkins, SonarQube et Docker dans la VM `ci-vm` | `k8s/`, `infra/` |
 | Supervision technique | Prometheus, kube-state-metrics, Grafana | `monitoring/` |
 
 **Dashboard métier ≠ supervision technique.** Le dashboard Streamlit répond aux questions de l'exploitant de la
@@ -178,7 +178,7 @@ Tags : SHA court du commit (traçabilité) et `latest`.
 
 - Déploiement, mise à jour, rollback, monitoring : [docs/deploiement-kubernetes.md](docs/deploiement-kubernetes.md)
 - Réplication RF = 3, scénarios ONE / QUORUM / ALL : [docs/cassandra-coherence.md](docs/cassandra-coherence.md)
-- Infrastructure (VM, Jenkins, SonarQube) : [infra/README.md](infra/README.md)
+- Infrastructure (deux VM VirtualBox, Jenkins, SonarQube, K3s) : [infra/README.md](infra/README.md)
 
 ## 10. Sécurité
 

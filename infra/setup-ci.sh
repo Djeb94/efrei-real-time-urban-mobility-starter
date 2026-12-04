@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Installe dans la VM Ubuntu 24.04 : Docker, SonarQube (conteneur), Jenkins et K3s.
-# Usage (dans la VM) : sudo bash infra/setup-vm.sh
+# VM d'intégration (ci-vm) : Docker, SonarQube (conteneur), Jenkins et kubectl.
+# Usage (dans ci-vm) : sudo bash infra/setup-ci.sh
 set -euo pipefail
 
 if [[ $EUID -ne 0 ]]; then
-    echo "Lancer avec sudo : sudo bash infra/setup-vm.sh" >&2
+    echo "Lancer avec sudo : sudo bash infra/setup-ci.sh" >&2
     exit 1
 fi
 
@@ -24,7 +24,7 @@ fs.file-max=131072
 EOF
 sysctl --system > /dev/null
 
-step "SonarQube (Community) sur le port 9000"
+step "SonarQube Community sur le port 9000"
 if ! docker ps -a --format '{{.Names}}' | grep -qx sonarqube; then
     docker run -d --name sonarqube --restart unless-stopped -p 9000:9000 \
         -v sonarqube_data:/opt/sonarqube/data \
@@ -42,18 +42,14 @@ apt-get install -y -q jenkins
 usermod -aG docker jenkins
 systemctl restart jenkins
 
-step "K3s (Kubernetes léger), sans Traefik pour économiser la RAM"
-if ! command -v k3s > /dev/null; then
-    curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="--disable traefik --write-kubeconfig-mode 600" sh -
-fi
-mkdir -p /home/ubuntu/.kube
-cp /etc/rancher/k3s/k3s.yaml /home/ubuntu/.kube/config
-chown -R ubuntu:ubuntu /home/ubuntu/.kube
-chmod 600 /home/ubuntu/.kube/config
+step "kubectl (dépôt officiel Kubernetes v1.31)"
+curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.31/deb/Release.key | gpg --dearmor --yes -o /usr/share/keyrings/kubernetes.gpg
+echo "deb [signed-by=/usr/share/keyrings/kubernetes.gpg] https://pkgs.k8s.io/core:/stable:/v1.31/deb/ /" \
+    > /etc/apt/sources.list.d/kubernetes.list
+apt-get update -q
+apt-get install -y -q kubectl
 
 step "Terminé"
-echo "Jenkins    : http://$(hostname -I | awk '{print $1}'):8080"
-echo "SonarQube  : http://$(hostname -I | awk '{print $1}'):9000 (premier login admin/admin, à changer)"
-echo "Mot de passe initial Jenkins : sudo cat /var/lib/jenkins/secrets/initialAdminPassword"
-echo "Kubeconfig pour le credential Jenkins 'kubeconfig' : /home/ubuntu/.kube/config"
-kubectl get nodes
+IP=$(hostname -I | tr ' ' '\n' | grep '^192\.168\.56\.' | head -1)
+echo "Jenkins   : http://${IP}:8080  (mot de passe initial : sudo cat /var/lib/jenkins/secrets/initialAdminPassword)"
+echo "SonarQube : http://${IP}:9000  (premier login admin/admin, à changer ; démarrage ~2 min)"

@@ -1,4 +1,4 @@
-# Déploiement Kubernetes (K3s dans la VM)
+# Déploiement Kubernetes (K3s dans `k8s-vm`)
 
 ## 1. Ressources
 
@@ -26,7 +26,7 @@ Choix :
 - **Mise à jour sans coupure** : `RollingUpdate` avec `maxUnavailable: 0`, `maxSurge: 1`.
 - **Sécurité** : conteneurs non-root (`runAsUser: 10001`), `allowPrivilegeEscalation: false`.
 
-## 2. Premier déploiement (🖥️ Terminal VM, dossier du dépôt)
+## 2. Premier déploiement (🖥️ Terminal `k8s-vm`, dossier du dépôt)
 
 Prérequis : les images `djeb94/urban-mobility-{api,etl,dashboard}:latest` existent sur Docker Hub (publiées une
 première fois à la main ou par un premier build Jenkins). Sinon les pods restent en `ImagePullBackOff`. Ensuite
@@ -44,7 +44,7 @@ kubectl -n urban-mobility logs -f job/etl-init
 kubectl -n urban-mobility get pods,svc,pvc,endpoints -o wide
 ```
 
-Accès : API `http://VM_IP:30080/docs`, dashboard `http://VM_IP:30501`.
+Accès : API `http://K8S_IP:30080/docs`, dashboard `http://K8S_IP:30501`.
 
 ## 3. Mise à jour
 
@@ -86,6 +86,6 @@ kubectl apply -k monitoring/
 kubectl -n monitoring get pods,svc
 ```
 
-Prometheus `http://VM_IP:30090` (*Status → Targets*, *Alerts*), Grafana `http://VM_IP:30300`
+Prometheus `http://K8S_IP:30090` (*Status → Targets*, *Alerts*), Grafana `http://K8S_IP:30300`
 (dossier *Urban Mobility*, dashboard *Supervision technique*). Mot de passe Grafana :
 `kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.GF_SECURITY_ADMIN_PASSWORD}' | base64 -d`.

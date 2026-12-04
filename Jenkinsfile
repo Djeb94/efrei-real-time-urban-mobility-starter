@@ -28,8 +28,8 @@ pipeline {
         PYTHON_IMAGE = 'python:3.11-slim'
         SCANNER_IMAGE = 'sonarsource/sonar-scanner-cli:11'
         K8S_NAMESPACE = 'urban-mobility'
-        API_URL = 'http://localhost:30080'
-        DASHBOARD_URL = 'http://localhost:30501'
+        API_URL = "http://${env.K8S_HOST}:30080"
+        DASHBOARD_URL = "http://${env.K8S_HOST}:30501"
     }
 
     stages {
