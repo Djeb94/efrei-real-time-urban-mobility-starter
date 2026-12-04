@@ -180,14 +180,40 @@ Tags : SHA court du commit (traçabilité) et `latest`.
 - Réplication RF = 3, scénarios ONE / QUORUM / ALL : [docs/cassandra-coherence.md](docs/cassandra-coherence.md)
 - Infrastructure (deux VM Multipass, Jenkins, SonarQube, K3s) : [infra/README.md](infra/README.md)
 
-## 10. Sécurité
+## 10. Résultats
+
+| | |
+|---|---|
+| **Pipeline Jenkins** : de la vérification du code au déploiement, Quality Gate *Passed* | ![Jenkins](docs/captures/jenkins.png) |
+| **SonarQube** : couverture 97,2 %, duplication 0,0 % | ![SonarQube](docs/captures/sonarqube.png) |
+| **Docker Hub** : les trois images publiées | ![Docker Hub](docs/captures/dockerhub.png) |
+| **Dashboard métier** (Streamlit, NodePort 30501) | ![Dashboard](docs/captures/dashboard.png) |
+| **Supervision technique** (Grafana, NodePort 30300) | ![Grafana](docs/captures/grafana.png) |
+| **Prometheus** : toutes les cibles *UP* | ![Prometheus](docs/captures/prometheus.png) |
+
+### Incident réel : une dépendance publiée entre deux builds
+
+Deux builds successifs (commits de documentation `9e1dabb`, `4414aed`) ont échoué au déploiement : les nouveaux
+pods de l'API répondaient `500` sur toutes les routes, y compris `/api/live`, et la *liveness probe* les
+redémarrait. Le **rollback automatique** du pipeline a remis la version précédente (`68d180f`) : l'application n'a
+jamais été interrompue.
+
+Cause : `opentelemetry-api` 1.46.0, publié entre les deux builds et tiré par FastAPI, est incompatible avec sa
+télémétrie intégrée (`TypeError: get_logger()`). Les tests du pipeline passaient quand même, car l'environnement
+virtuel `.venv-ci` était réutilisé d'un build à l'autre (`pip install` ne met pas à jour ce qui est déjà installé) :
+**les tests ne validaient pas les mêmes versions que l'image construite**.
+
+Correctifs : version bornée dans `backend/requirements.txt` (`opentelemetry-api<1.46`) et environnement de test
+recréé à chaque build (`python -m venv --clear`), pour que les tests portent exactement sur ce qui est livré.
+
+## 11. Sécurité
 
 Aucun secret dans Git, les images ou les logs : `.env` ignoré, `.env.example` sans valeur réelle, Secrets
 Kubernetes créés en ligne de commande, credentials Jenkins, `docker login --password-stdin`, mot de passe masqué
 dans la représentation de la configuration, messages d'erreur 503 sans détail technique côté client, requêtes SQL
 et CQL paramétrées, noms de keyspace validés.
 
-## 11. Sources et licences
+## 12. Sources et licences
 
 Données : [Dott GBFS](https://gbfs.api.ridedott.com/public/v2/paris/gbfs.json) (standard [GBFS](https://gbfs.org/)),
 météo [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), fond de carte © contributeurs

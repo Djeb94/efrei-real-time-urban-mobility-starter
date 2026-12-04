@@ -45,7 +45,7 @@ pipeline {
 
         stage('Préparation') {
             steps {
-                inPython('python -m venv .venv-ci && .venv-ci/bin/pip install -q -r requirements.txt')
+                inPython('python -m venv --clear .venv-ci && .venv-ci/bin/pip install -q -r requirements.txt')
             }
         }
 
