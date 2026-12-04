@@ -1,0 +1,176 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prometheus
+  namespace: monitoring
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: prometheus
+rules:
+  - apiGroups: [""]
+    resources: [nodes, nodes/proxy, nodes/metrics, services, endpoints, pods]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: prometheus
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: prometheus
+subjects:
+  - kind: ServiceAccount
+    name: prometheus
+    namespace: monitoring
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: monitoring
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+      evaluation_interval: 15s
+    rule_files:
+      - /etc/prometheus/alerts.yml
+    scrape_configs:
+      - job_name: prometheus
+        static_configs:
+          - targets: ["localhost:9090"]
+      - job_name: kube-state-metrics
+        static_configs:
+          - targets: ["kube-state-metrics.monitoring.svc:8080"]
+      - job_name: urban-mobility-api
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces:
+              names: [urban-mobility]
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+            action: keep
+            regex: "true"
+          - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
+            regex: '([^:]+)(?::\d+)?;(\d+)'
+            replacement: "$1:$2"
+            target_label: __address__
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
+            regex: (.+)
+            target_label: __metrics_path__
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+      - job_name: kubelet-cadvisor
+        scheme: https
+        bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        tls_config:
+          ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+        kubernetes_sd_configs:
+          - role: node
+        relabel_configs:
+          - target_label: __address__
+            replacement: kubernetes.default.svc:443
+          - source_labels: [__meta_kubernetes_node_name]
+            regex: (.+)
+            target_label: __metrics_path__
+            replacement: /api/v1/nodes/$1/proxy/metrics/cadvisor
+  alerts.yml: |
+    groups:
+      - name: urban-mobility
+        rules:
+          - alert: PodNonPret
+            expr: kube_pod_status_ready{namespace="urban-mobility", condition="true"} == 0 and on(pod) kube_pod_status_phase{namespace="urban-mobility", phase="Running"} == 1
+            for: 2m
+            labels: {severity: warning}
+            annotations:
+              summary: "Pod {{ $labels.pod }} en cours d'exécution mais non prêt"
+          - alert: CassandraNoeudIndisponible
+            expr: kube_statefulset_status_replicas_ready{namespace="urban-mobility", statefulset="cassandra"} < 3
+            for: 1m
+            labels: {severity: critical}
+            annotations:
+              summary: "{{ $value }} nœud(s) Cassandra prêt(s) sur 3"
+          - alert: CassandraInjoignableDepuisApi
+            expr: max(mobility_database_up{database="cassandra"}) == 0
+            for: 1m
+            labels: {severity: critical}
+            annotations:
+              summary: "L'API ne joint plus Cassandra"
+          - alert: ApiInjoignable
+            expr: up{job="urban-mobility-api"} == 0
+            for: 1m
+            labels: {severity: critical}
+            annotations:
+              summary: "Prometheus ne peut plus interroger {{ $labels.pod }}"
+          - alert: IngestionEnRetard
+            expr: max(mobility_last_ingestion_age_seconds) > 900
+            for: 5m
+            labels: {severity: warning}
+            annotations:
+              summary: "Aucune collecte depuis plus de 15 minutes"
+          - alert: MemoireProcheDeLaLimite
+            expr: |
+              max by (pod) (container_memory_working_set_bytes{namespace="urban-mobility", container!=""})
+                / max by (pod) (kube_pod_container_resource_limits{namespace="urban-mobility", resource="memory"}) > 0.9
+            for: 5m
+            labels: {severity: warning}
+            annotations:
+              summary: "{{ $labels.pod }} utilise plus de 90 % de sa limite mémoire"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+  namespace: monitoring
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: prometheus
+  template:
+    metadata:
+      labels:
+        app: prometheus
+    spec:
+      serviceAccountName: prometheus
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v2.55.1
+          args:
+            - --config.file=/etc/prometheus/prometheus.yml
+            - --storage.tsdb.path=/prometheus
+            - --storage.tsdb.retention.time=3d
+          ports:
+            - {name: http, containerPort: 9090}
+          readinessProbe:
+            httpGet: {path: /-/ready, port: 9090}
+          livenessProbe:
+            httpGet: {path: /-/healthy, port: 9090}
+            initialDelaySeconds: 30
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: 500m, memory: 768Mi}
+          volumeMounts:
+            - {name: config, mountPath: /etc/prometheus}
+            - {name: data, mountPath: /prometheus}
+      volumes:
+        - name: config
+          configMap:
+            name: prometheus-config
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+  namespace: monitoring
+spec:
+  type: NodePort
+  selector:
+    app: prometheus
+  ports:
+    - {name: http, port: 9090, targetPort: 9090, nodePort: 30090}

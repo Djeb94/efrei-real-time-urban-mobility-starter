@@ -91,6 +91,12 @@ def health(repository: RepositoryDep) -> JSONResponse:
     return JSONResponse(status_code=200 if postgres else 503, content=body.model_dump())
 
 
+@app.get("/api/live", tags=["supervision"])
+def live() -> dict:
+    """Sonde de vivacité : répond tant que le processus tourne, sans interroger les bases."""
+    return {"status": "alive"}
+
+
 @app.get("/metrics", include_in_schema=False)
 def prometheus_metrics(repository: RepositoryDep) -> Response:
     """Expose les métriques au format Prometheus."""

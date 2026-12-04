@@ -65,7 +65,8 @@ pipeline {
             steps {
                 withSonarQubeEnv('sonarqube') {
                     sh '''docker run --rm --network host -u $(id -u):$(id -g) \
-                        -e HOME=/tmp -e SONAR_HOST_URL="$SONAR_HOST_URL" -e SONAR_TOKEN="$SONAR_AUTH_TOKEN" \
+                        -e HOME=/tmp -e SONAR_USER_HOME=/tmp/.sonar \
+                        -e SONAR_HOST_URL="$SONAR_HOST_URL" -e SONAR_TOKEN="$SONAR_AUTH_TOKEN" \
                         -v "$WORKSPACE":/ws -w /ws "$SCANNER_IMAGE" \
                         -Dsonar.projectBaseDir=/ws -Dsonar.projectVersion="$IMAGE_TAG"'''
                 }

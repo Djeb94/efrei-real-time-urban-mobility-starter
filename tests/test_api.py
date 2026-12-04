@@ -92,6 +92,13 @@ def test_health(client, repo, postgres, cassandra, code, status):
     assert response.json() == {"status": status, "postgres": postgres, "cassandra": cassandra}
 
 
+def test_live_does_not_query_databases(client, repo):
+    repo.postgres = repo.cassandra = False
+    response = client.get("/api/live")
+    assert response.status_code == 200
+    assert response.json() == {"status": "alive"}
+
+
 def test_kpis(client):
     body = client.get("/api/kpis").json()
     assert body["total"] == 10
