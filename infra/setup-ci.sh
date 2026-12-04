@@ -42,9 +42,9 @@ apt-get install -y -q jenkins
 usermod -aG docker jenkins
 systemctl restart jenkins
 
-step "kubectl (dépôt officiel Kubernetes v1.31)"
-curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.31/deb/Release.key | gpg --dearmor --yes -o /usr/share/keyrings/kubernetes.gpg
-echo "deb [signed-by=/usr/share/keyrings/kubernetes.gpg] https://pkgs.k8s.io/core:/stable:/v1.31/deb/ /" \
+step "kubectl (dépôt officiel Kubernetes v1.37)"
+curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.37/deb/Release.key | gpg --dearmor --yes -o /usr/share/keyrings/kubernetes.gpg
+echo "deb [signed-by=/usr/share/keyrings/kubernetes.gpg] https://pkgs.k8s.io/core:/stable:/v1.37/deb/ /" \
     > /etc/apt/sources.list.d/kubernetes.list
 apt-get update -q
 apt-get install -y -q kubectl

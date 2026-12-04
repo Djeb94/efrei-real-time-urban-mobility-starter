@@ -28,6 +28,7 @@ cp /etc/rancher/k3s/k3s.yaml /home/ubuntu/.kube/config
 sed "s#https://127.0.0.1:6443#https://${NODE_IP}:6443#" /etc/rancher/k3s/k3s.yaml > /home/ubuntu/kubeconfig-remote.yaml
 chown -R ubuntu:ubuntu /home/ubuntu/.kube /home/ubuntu/kubeconfig-remote.yaml
 chmod 600 /home/ubuntu/.kube/config /home/ubuntu/kubeconfig-remote.yaml
+grep -q 'KUBECONFIG=' /home/ubuntu/.bashrc || echo 'export KUBECONFIG=$HOME/.kube/config' >> /home/ubuntu/.bashrc
 
 kubectl get nodes -o wide
 echo "Kubeconfig distant (credential Jenkins 'kubeconfig') : /home/ubuntu/kubeconfig-remote.yaml"
