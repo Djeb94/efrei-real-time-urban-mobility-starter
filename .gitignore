@@ -18,9 +18,6 @@ reports/
 .env.*
 !.env.example
 
-# Notes locales de l'assistant
-CLAUDE.md
-
 # IDE / OS
 .vscode/
 .idea/
@@ -34,3 +31,5 @@ snapshots/
 
 # Documents de cours
 *.pdf
+
+*.mp4

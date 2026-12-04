@@ -44,7 +44,7 @@ kubectl -n urban-mobility logs -f job/etl-init
 kubectl -n urban-mobility get pods,svc,pvc,endpoints -o wide
 ```
 
-Accès : API `http://K8S_IP:30080/docs`, dashboard `http://K8S_IP:30501`.
+Accès : API `http://10.97.1.11:30080/docs`, dashboard `http://10.97.1.11:30501`.
 
 ## 3. Mise à jour
 
@@ -86,6 +86,6 @@ kubectl apply -k monitoring/
 kubectl -n monitoring get pods,svc
 ```
 
-Prometheus `http://K8S_IP:30090` (*Status → Targets*, *Alerts*), Grafana `http://K8S_IP:30300`
+Prometheus `http://10.97.1.11:30090` (*Status → Targets*, *Alerts*), Grafana `http://10.97.1.11:30300`
 (dossier *Urban Mobility*, dashboard *Supervision technique*). Mot de passe Grafana :
 `kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.GF_SECURITY_ADMIN_PASSWORD}' | base64 -d`.

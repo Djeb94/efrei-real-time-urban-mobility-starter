@@ -1,5 +1,5 @@
 # Real-Time Urban Mobility Intelligence
-
+.
 **EFREI M2 DE2 · Intégration et déploiement continu · Projet individuel · Gaël**
 
 Plateforme de supervision de la flotte de vélos électriques Dott à Paris : collecte des données ouvertes
@@ -101,8 +101,8 @@ frontend/           app.py (page), charts.py (graphiques, carte), api_client.py 
 tests/              tests pytest (ETL, API, dashboard via AppTest, cas d'erreur)
 k8s/                manifests de l'application
 monitoring/         Prometheus, kube-state-metrics, Grafana (kustomize)
-infra/              script d'installation de la VM et procédure Jenkins/SonarQube
-docs/               déploiement Kubernetes, Cassandra, architecture
+infra/              création des deux VM (cloud-init), scripts setup-ci.sh / setup-k8s.sh, procédure Jenkins/SonarQube
+docs/               déploiement Kubernetes, scénarios Cassandra, captures d'écran
 ```
 
 ## 5. Lancer en local
@@ -152,7 +152,7 @@ Pour développer sans conteneur applicatif : `docker compose up -d postgres cass
 | Étape | Ce qu'elle fait |
 |---|---|
 | Checkout | `checkout scm` sur `dev`, calcul du tag = SHA court du commit |
-| Préparation | venv + `pip install -r requirements.txt` dans `python:3.11-slim` (même base que les images) |
+| Préparation | venv recréé à chaque build (`--clear`) + `pip install -r requirements.txt` dans `python:3.11-slim` (même base que les images) |
 | Tests | `pytest` → `reports/junit.xml` (publié) et `coverage.xml` (archivé) |
 | Analyse SonarQube + Quality Gate | scanner en conteneur, attente du verdict, arrêt si échec |
 | Build Docker | 3 images taguées `<sha>` et `latest` |
