@@ -173,3 +173,53 @@ def test_transform_weather_without_current():
     weather = t.transform_weather({}, SNAPSHOT)
     assert weather["observed_at"] is None
     assert weather["wind_speed_kmh"] is None
+
+
+def test_compute_fleet_stats():
+    raw = [
+        make_bike(bike_id="a", current_fuel_percent=0.10, current_range_meters=5000),
+        make_bike(bike_id="b", current_fuel_percent=0.30, is_reserved=True, current_range_meters=None),
+        make_bike(bike_id="c", current_fuel_percent=0.80, is_disabled=True, current_range_meters=55000),
+        make_bike(bike_id="d", current_fuel_percent=None, current_range_meters=20000),
+    ]
+    stats = t.compute_fleet_stats(t.transform_vehicles(raw, SNAPSHOT))
+    assert stats == {
+        "total": 4, "available": 2, "disabled": 1, "reserved": 1,
+        "critical": 1, "low": 1, "correct": 1, "unknown": 1,
+        "avg_battery": 40.0, "avg_range_km": 26.67,
+    }
+
+
+def test_compute_fleet_stats_without_measures():
+    raw = [make_bike(current_fuel_percent=None, current_range_meters=None)]
+    stats = t.compute_fleet_stats(t.transform_vehicles(raw, SNAPSHOT))
+    assert stats["avg_battery"] is None
+    assert stats["avg_range_km"] is None
+    assert stats["unknown"] == 1
+
+
+def test_to_records_returns_native_types():
+    raw = [make_bike(bike_id="a", current_fuel_percent=None, last_reported=None)]
+    record = t.to_records(t.transform_vehicles(raw, SNAPSHOT))[0]
+    assert record["battery_pct"] is None
+    assert record["last_reported"] is None
+    assert type(record["snapshot_ts"]) is datetime
+    assert type(record["is_available"]) is bool
+    assert type(record["lat"]) is float
+
+
+def test_to_native_keeps_plain_values():
+    assert t.to_native("texte") == "texte"
+    assert t.to_native(None) is None
+
+
+def test_to_native_converts_numpy_and_missing_values():
+    import numpy as np
+    import pandas as pd
+
+    assert type(t.to_native(np.float64(1.5))) is float
+    assert type(t.to_native(np.int64(3))) is int
+    assert type(t.to_native(np.bool_(True))) is bool
+    assert t.to_native(np.float64("nan")) is None
+    assert t.to_native(float("nan")) is None
+    assert t.to_native(pd.NaT) is None

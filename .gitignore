@@ -27,3 +27,6 @@ Thumbs.db
 *.log
 output/
 snapshots/
+
+# Documents de cours
+*.pdf

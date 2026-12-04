@@ -140,6 +140,47 @@ def transform_vehicles(raw_vehicles: list[Any], snapshot_ts: datetime) -> pd.Dat
     return df.reset_index(drop=True)
 
 
+def mean_or_none(series: pd.Series) -> float | None:
+    """Moyenne arrondie d'une série en ignorant les valeurs manquantes, ou None si vide."""
+    value = series.mean()
+    return None if pd.isna(value) else round(float(value), 2)
+
+
+def compute_fleet_stats(df: pd.DataFrame) -> dict[str, Any]:
+    """Calcule les agrégats d'un snapshot de flotte (comptages et moyennes)."""
+    levels = df["battery_level"].value_counts()
+    return {
+        "total": int(len(df)),
+        "available": int(df["is_available"].sum()),
+        "disabled": int(df["is_disabled"].sum()),
+        "reserved": int(df["is_reserved"].sum()),
+        "critical": int(levels.get("critique", 0)),
+        "low": int(levels.get("faible", 0)),
+        "correct": int(levels.get("correct", 0)),
+        "unknown": int(levels.get("inconnu", 0)),
+        "avg_battery": mean_or_none(df["battery_pct"]),
+        "avg_range_km": mean_or_none(df["range_km"]),
+    }
+
+
+def to_native(value: Any) -> Any:
+    """Convertit une valeur pandas/numpy en type Python natif (NaN et NaT deviennent None)."""
+    if value is None or value is pd.NaT:
+        return None
+    if isinstance(value, pd.Timestamp):
+        return value.to_pydatetime()
+    if hasattr(value, "item"):
+        value = value.item()
+    if isinstance(value, float) and math.isnan(value):
+        return None
+    return value
+
+
+def to_records(df: pd.DataFrame) -> list[dict[str, Any]]:
+    """Transforme un DataFrame en liste de dictionnaires prêts pour les pilotes de base."""
+    return [{key: to_native(value) for key, value in row.items()} for row in df.to_dict("records")]
+
+
 def transform_weather(payload: dict[str, Any], snapshot_ts: datetime) -> dict[str, Any]:
     """Extrait et normalise la météo courante Open-Meteo, avec l'heure d'observation en UTC."""
     current = payload.get("current") or {}
