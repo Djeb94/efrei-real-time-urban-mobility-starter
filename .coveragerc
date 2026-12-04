@@ -3,6 +3,8 @@ source = .
 omit =
     tests/*
     .venv/*
+    .venv-ci/*
+    .pip-cache/*
     starter/main.py
 
 [report]

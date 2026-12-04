@@ -8,6 +8,10 @@ coverage.xml
 htmlcov/
 venv/
 .venv/
+.venv-ci/
+.pip-cache/
+reports/
+.scannerwork/
 
 # Environnement et secrets
 .env

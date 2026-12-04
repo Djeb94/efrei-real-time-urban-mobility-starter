@@ -22,3 +22,7 @@ data
 Jenkinsfile
 sonar-project.properties
 docker-compose.yml
+.venv-ci
+.pip-cache
+reports
+.scannerwork
