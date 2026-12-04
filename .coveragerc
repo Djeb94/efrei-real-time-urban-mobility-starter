@@ -1,0 +1,13 @@
+[run]
+source = .
+omit =
+    tests/*
+    .venv/*
+    starter/main.py
+
+[report]
+show_missing = true
+skip_empty = true
+
+[xml]
+output = coverage.xml
